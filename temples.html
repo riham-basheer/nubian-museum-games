@@ -9,20 +9,18 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg-dark: #0e1624;
-      --bg-card: #162235;
-      --bg-panel: #1c2b42;
+      --bg-dark: #0b1628;
+      --bg-card: #142238;
+      --bg-panel: #1b2c47;
       --gold: #e5b96c;
       --gold-bright: #f8d48b;
       --sand: #c99a5b;
       --sand-dark: #8c6230;
       --nile: #0ea5e9;
-      --nile-deep: #0369a1;
       --text: #f8fafc;
       --muted: #94a3b8;
-      --success: #10b981;
       --danger: #ef4444;
-      --border: rgba(229, 185, 108, 0.22);
+      --border: rgba(229, 185, 108, 0.25);
     }
 
     * {
@@ -41,14 +39,45 @@
       color: var(--text);
     }
 
+    /* Full-Screen Cover Splash */
+    .cover-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #0b1628;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+
+    .cover-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .cover-screen img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      transition: transform 0.35s ease, filter 0.35s ease;
+    }
+
+    .cover-screen:hover img {
+      transform: scale(1.012);
+      filter: brightness(1.05);
+    }
+
     .app {
       display: flex;
       flex-direction: column;
       height: 100vh;
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 14px 20px;
-      gap: 12px;
+      width: 100%;
+      padding: 12px 18px;
+      gap: 10px;
     }
 
     /* Header */
@@ -56,10 +85,10 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: rgba(22, 34, 53, 0.85);
+      background: rgba(20, 34, 56, 0.9);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 10px 18px;
+      padding: 8px 16px;
       flex-shrink: 0;
     }
 
@@ -76,13 +105,13 @@
       background: linear-gradient(135deg, var(--gold), var(--sand-dark));
       display: grid;
       place-items: center;
-      color: #0e1624;
+      color: #0b1628;
       font-weight: 800;
       font-size: 18px;
     }
 
     .brand h1 {
-      font-size: clamp(16px, 2vw, 21px);
+      font-size: clamp(16px, 2vw, 22px);
       font-weight: 800;
       color: var(--gold-bright);
       line-height: 1.2;
@@ -96,13 +125,14 @@
     .nav-tabs {
       display: flex;
       gap: 8px;
+      align-items: center;
     }
 
     .tab-btn {
       font-family: inherit;
       font-size: 14px;
       font-weight: 700;
-      padding: 8px 16px;
+      padding: 7px 14px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: transparent;
@@ -113,7 +143,7 @@
 
     .tab-btn.active {
       background: var(--gold);
-      color: #0e1624;
+      color: #0b1628;
       border-color: var(--gold);
     }
 
@@ -128,7 +158,7 @@
       flex: 1;
       min-height: 0;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     .view.active {
@@ -189,11 +219,11 @@
       font-family: inherit;
       font-size: 14px;
       font-weight: 700;
-      padding: 10px 18px;
+      padding: 9px 18px;
       border-radius: 12px;
       border: none;
       background: linear-gradient(135deg, var(--gold), #c9923f);
-      color: #0e1624;
+      color: #0b1628;
       cursor: pointer;
       transition: transform 0.15s ease, opacity 0.2s;
     }
@@ -216,21 +246,20 @@
       min-height: 0;
       display: grid;
       grid-template-rows: 1.15fr 1fr;
-      gap: 12px;
+      gap: 10px;
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 14px;
+      padding: 12px;
       overflow: hidden;
     }
 
-    /* Upper Mountain Plateau */
     .plateau {
       position: relative;
-      background: linear-gradient(180deg, rgba(201, 154, 91, 0.12) 0%, rgba(140, 98, 48, 0.22) 100%);
+      background: linear-gradient(180deg, rgba(201, 154, 91, 0.12) 0%, rgba(140, 98, 48, 0.24) 100%);
       border: 1px solid rgba(229, 185, 108, 0.3);
       border-radius: 14px;
-      padding: 10px 16px 14px;
+      padding: 10px 14px 12px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -249,7 +278,7 @@
     }
 
     .zone-badge {
-      font-size: 11px;
+      font-size: 12px;
       padding: 2px 10px;
       border-radius: 99px;
       background: rgba(229, 185, 108, 0.15);
@@ -262,16 +291,14 @@
       grid-template-columns: repeat(3, 1fr);
       grid-template-rows: repeat(2, 1fr);
       gap: 8px;
-      max-width: 760px;
       width: 100%;
-      margin: 0 auto;
       z-index: 2;
     }
 
     .slot {
       border: 2px dashed rgba(229, 185, 108, 0.45);
       border-radius: 10px;
-      background: rgba(14, 22, 36, 0.45);
+      background: rgba(11, 22, 40, 0.45);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -286,7 +313,7 @@
     .slot:hover:not(.filled) {
       border-color: var(--gold-bright);
       background: rgba(229, 185, 108, 0.14);
-      transform: scale(1.02);
+      transform: scale(1.015);
     }
 
     .slot.highlight:not(.filled) {
@@ -307,7 +334,7 @@
     }
 
     .slot-title {
-      font-size: clamp(12px, 1.3vw, 14px);
+      font-size: clamp(13px, 1.3vw, 15px);
       font-weight: 700;
       color: var(--gold-bright);
       text-align: center;
@@ -317,7 +344,7 @@
       position: absolute;
       bottom: 4px;
       font-size: 11px;
-      background: rgba(14, 22, 36, 0.72);
+      background: rgba(11, 22, 40, 0.76);
       padding: 1px 8px;
       border-radius: 6px;
       color: #fff;
@@ -329,11 +356,10 @@
       max-height: 76px;
     }
 
-    /* Sunbeam victory effect */
     .sunbeam {
       position: absolute;
       inset: 0;
-      background: radial-gradient(circle at 50% 0%, rgba(255, 224, 130, 0.45), transparent 70%);
+      background: radial-gradient(circle at 50% 0%, rgba(255, 224, 130, 0.48), transparent 70%);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.8s ease;
@@ -344,13 +370,13 @@
       opacity: 1;
     }
 
-    /* Lower Old Site with Rising Water */
+    /* Lower Old Site */
     .old-site {
       position: relative;
       background: linear-gradient(180deg, #1b283d 0%, #121c2d 100%);
       border: 1px solid rgba(56, 189, 248, 0.25);
       border-radius: 14px;
-      padding: 10px 16px 14px;
+      padding: 10px 14px 12px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -380,7 +406,7 @@
 
     .block-card {
       height: 100%;
-      max-height: 125px;
+      max-height: 130px;
       background: linear-gradient(180deg, #c79455 0%, #8f6231 100%);
       border: 2px solid rgba(255, 235, 195, 0.4);
       border-radius: 12px;
@@ -416,12 +442,12 @@
       position: absolute;
       top: 5px;
       left: 6px;
-      width: 20px;
-      height: 20px;
+      width: 22px;
+      height: 22px;
       border-radius: 6px;
-      background: rgba(14, 22, 36, 0.75);
+      background: rgba(11, 22, 40, 0.78);
       color: var(--gold-bright);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 800;
       display: grid;
       place-items: center;
@@ -433,23 +459,22 @@
     }
 
     .block-name {
-      font-size: clamp(11px, 1.1vw, 13px);
+      font-size: clamp(12px, 1.15vw, 13px);
       font-weight: 700;
       color: #fff;
       text-align: center;
-      background: rgba(14, 22, 36, 0.55);
+      background: rgba(11, 22, 40, 0.58);
       width: 100%;
       padding: 2px 4px;
       border-radius: 6px;
     }
 
-    /* Toast Message */
     .toast {
       position: absolute;
-      top: 12px;
+      top: 10px;
       left: 50%;
       transform: translateX(-50%) translateY(-10px);
-      background: rgba(14, 22, 36, 0.94);
+      background: rgba(11, 22, 40, 0.95);
       border: 1px solid var(--gold);
       color: var(--gold-bright);
       padding: 7px 18px;
@@ -468,7 +493,7 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* Overlays (Start / Win / Lose) */
+    /* Result Overlay */
     .overlay {
       position: absolute;
       inset: 0;
@@ -522,11 +547,11 @@
       min-height: 0;
       display: grid;
       grid-template-rows: 1fr auto auto;
-      gap: 12px;
+      gap: 10px;
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 16px 20px;
+      padding: 14px 18px;
     }
 
     .sim-canvas {
@@ -535,7 +560,7 @@
       background: linear-gradient(180deg, #10203a 0%, #1d3557 52%, #8c6230 52%, #5c3d1e 100%);
       border: 1px solid var(--border);
       overflow: hidden;
-      min-height: 180px;
+      min-height: 170px;
     }
 
     .sim-sun {
@@ -577,14 +602,14 @@
       left: 22%;
       width: 150px;
       transition: all 0.15s ease;
-      filter: drop-shadow(0 8px 14px rgba(0,0,0,0.45));
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
     }
 
     .sim-label-overlay {
       position: absolute;
       top: 14px;
       right: 16px;
-      background: rgba(14, 22, 36, 0.82);
+      background: rgba(11, 22, 40, 0.84);
       border: 1px solid var(--border);
       padding: 8px 14px;
       border-radius: 10px;
@@ -605,7 +630,7 @@
       background: var(--bg-panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 18px;
+      padding: 10px 16px;
       display: flex;
       align-items: center;
       gap: 16px;
@@ -641,7 +666,7 @@
     .fact-card strong {
       display: block;
       color: var(--gold-bright);
-      font-size: 15px;
+      font-size: 14px;
       margin-bottom: 2px;
     }
 
@@ -670,6 +695,11 @@
   </style>
 </head>
 <body>
+  <!-- Full-Screen Cover Image -->
+  <div class="cover-screen" id="cover-screen" onclick="enterExperience()" title="اضغط لبدء التحدي">
+    <img src="./temple-cover.jpeg" alt="عملية إنقاذ معبد أبو سمبل — ابدأ التحدي" />
+  </div>
+
   <div class="app">
     <header>
       <div class="brand">
@@ -682,6 +712,7 @@
       <div class="nav-tabs">
         <button class="tab-btn active" onclick="switchView('game')">تحدّي الإنقاذ</button>
         <button class="tab-btn" onclick="switchView('sim')">محاكي النقل (قبل / بعد)</button>
+        <button class="tab-btn" onclick="showCover()" title="العودة لشاشة الغلاف">الغلاف</button>
       </div>
     </header>
 
@@ -723,25 +754,15 @@
         <div class="old-site">
           <div class="zone-header" style="color:#bae6fd;">
             <span>الموقع القديم على ضفة النيل (مهدد بالغرق)</span>
-            <span class="zone-badge" style="color:#bae6fd;">يمكن الاختيار بالماوس أو أرقام الكيبورد 1–6</span>
+            <span class="zone-badge" style="color:#bae6fd;">الاختيار بالماوس أو أرقام الكيبورد 1–6</span>
           </div>
           <div class="blocks-tray" id="blocks-tray"></div>
           <div class="rising-water" id="rising-water"></div>
         </div>
 
-        <!-- Start / Result Overlay -->
-        <div class="overlay" id="overlay">
-          <div class="modal" id="modal-content">
-            <h2>هل تستطيع إنقاذ أبو سمبل قبل الغرق؟</h2>
-            <p>
-              في عام 1964 ارتفعت مياه بحيرة ناصر وهددت بغمر معبد أبو سمبل العظيم.
-              مهمتك هي نقل <strong>6 أجزاء رئيسية</strong> من واجهة المعبد وتركيبها بدقة فوق الهضبة الجديدة قبل أن يصل منسوب المياه إلى <strong>100%</strong>.
-            </p>
-            <div class="modal-actions">
-              <button class="action-btn" onclick="startGame()">ابدأ عملية الإنقاذ</button>
-              <button class="action-btn secondary" onclick="switchView('sim')">شاهد قصة النقل أولاً</button>
-            </div>
-          </div>
+        <!-- Result Overlay (Win / Lose) -->
+        <div class="overlay hidden" id="overlay">
+          <div class="modal" id="modal-content"></div>
         </div>
       </div>
     </section>
@@ -753,14 +774,12 @@
           <div class="sim-sun"></div>
           <div class="sim-mountain"></div>
 
-          <!-- Mini Full Abu Simbel Temple SVG -->
           <div class="sim-temple" id="sim-temple">
             <svg viewBox="0 0 220 120" xmlns="http://www.w3.org/2000/svg">
               <rect x="8" y="12" width="204" height="102" rx="4" fill="#b88446" stroke="#f8d48b" stroke-width="2"/>
               <rect x="8" y="12" width="204" height="16" fill="#9a6932"/>
               <rect x="92" y="34" width="36" height="44" rx="3" fill="#6b441c" stroke="#f8d48b" stroke-width="1.5"/>
               <rect x="98" y="78" width="24" height="36" fill="#1e1510"/>
-              <!-- 4 Colossal Statues -->
               <g fill="#d9a864" stroke="#6b441c" stroke-width="1.5">
                 <rect x="20" y="42" width="28" height="72" rx="6"/>
                 <circle cx="34" cy="34" r="9"/>
@@ -875,7 +894,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(el._timer);
-      el._timer = setTimeout(() => el.classList.remove('show'), 2800);
+      el._timer = setTimeout(() => el.classList.remove('show'), 3200);
     }
 
     function shuffle(arr) {
@@ -885,6 +904,20 @@
         [copy[i], copy[j]] = [copy[j], copy[i]];
       }
       return copy;
+    }
+
+    function enterExperience() {
+      document.getElementById('cover-screen').classList.add('hidden');
+      playTone(440, 0.12);
+      switchView('game');
+      startGame();
+      showToast('اختر كتلة من الأسفل ثم اضغط على مكانها فوق الهضبة قبل ارتفاع المياه');
+    }
+
+    function showCover() {
+      clearInterval(gameLoop);
+      isRunning = false;
+      document.getElementById('cover-screen').classList.remove('hidden');
     }
 
     function renderBoard() {
@@ -993,10 +1026,10 @@
       renderBoard();
       updateHUD();
 
-      // 55 seconds until 100% flood
+      // 60 seconds until 100% flood
       gameLoop = setInterval(() => {
         seconds += 0.25;
-        waterLevel += (100 / (55 * 4));
+        waterLevel += (100 / (60 * 4));
         updateHUD();
         if (waterLevel >= 100) {
           finishGame(false);
@@ -1063,7 +1096,6 @@
       const stageEl = document.getElementById('sim-stage-text');
       const heightEl = document.getElementById('sim-height');
 
-      // Move temple up and toward the mountain plateau on the right
       temple.style.bottom = `${18 + p * 0.36}%`;
       temple.style.left = `${22 + p * 0.44}%`;
       water.style.height = `${22 + p * 0.20}%`;
@@ -1084,8 +1116,14 @@
       }
     }
 
-    // Keyboard shortcuts 1-6 to select blocks
     document.addEventListener('keydown', (e) => {
+      const cover = document.getElementById('cover-screen');
+      if (!cover.classList.contains('hidden')) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          enterExperience();
+        }
+        return;
+      }
       if (!isRunning) return;
       const num = parseInt(e.key, 10);
       if (num >= 1 && num <= trayOrder.length) {
