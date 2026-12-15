@@ -138,7 +138,7 @@
       font-family: inherit;
       font-size: clamp(15px, 1.35vw, 18px);
       font-weight: 800;
-      padding: 8px 18px;
+      padding: 8px 16px;
       border-radius: 12px;
       border: 1.5px solid var(--border);
       background: transparent;
@@ -156,6 +156,31 @@
     .tab-btn:hover:not(.active) {
       color: #fff;
       border-color: var(--gold-bright);
+    }
+
+    .sound-btn {
+      font-family: inherit;
+      font-size: clamp(14px, 1.3vw, 17px);
+      font-weight: 800;
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.16);
+      color: #bae6fd;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .sound-btn:hover {
+      background: rgba(14, 165, 233, 0.28);
+      color: #fff;
+    }
+
+    .sound-btn.muted {
+      border-color: rgba(248, 113, 113, 0.45);
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
     }
 
     /* Main Views */
@@ -763,6 +788,7 @@
         <button class="tab-btn active" onclick="switchView('game')">اللعبة</button>
         <button class="tab-btn" onclick="switchView('sim')">قصة النقل</button>
         <button class="tab-btn" onclick="showCover()">الغلاف</button>
+        <button class="sound-btn" id="sound-toggle" onclick="toggleSound()" title="تشغيل أو كتم الصوت">🔊 الصوت</button>
       </div>
     </header>
 
@@ -909,7 +935,7 @@
 
         <div class="slider-panel">
           <label for="year-slider">حرّك الشريط لرفع المعبد:</label>
-          <input type="range" id="year-slider" min="0" max="100" value="0" oninput="updateSimulator(this.value)" />
+          <input type="range" id="year-slider" min="0" max="100" value="0" oninput="updateSimulator(this.value, true)" />
           <span class="stat-value" id="sim-height" style="min-width:95px;text-align:left;">0 متر</span>
         </div>
 
@@ -932,6 +958,396 @@
   </div>
 
   <script>
+    /* ============================================================
+       Self-Contained Web Audio Engine (Zero External Audio Files)
+       Includes: Nile flowing water loop, splashes, bubbles, stone
+       placement thud, kid-friendly pentatonic chimes, victory
+       fanfare, wave crash, and solar alignment shimmer.
+       ============================================================ */
+    const AudioEngine = (() => {
+      let ctx = null;
+      let masterGain = null;
+      let muted = false;
+      let noiseBuffer = null;
+
+      // Ambient water nodes
+      let waterRunning = false;
+      let waterSource = null;
+      let waterTrickleSource = null;
+      let waterLfo = null;
+      let waterFilter = null;
+      let waterGain = null;
+      let trickleGain = null;
+
+      // Simulator throttle & solar trigger
+      let lastSliderTick = 0;
+      let solarChordPlayed = false;
+
+      function ensureContext() {
+        try {
+          if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            ctx = new AudioCtx();
+            masterGain = ctx.createGain();
+            masterGain.gain.value = muted ? 0 : 1;
+            masterGain.connect(ctx.destination);
+            noiseBuffer = createPinkNoiseBuffer(ctx, 3.5);
+          }
+          if (ctx.state === 'suspended') {
+            ctx.resume();
+          }
+          return ctx;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      // Smooth pink/brown-tinted noise for realistic water & stone textures
+      function createPinkNoiseBuffer(audioCtx, durationSec) {
+        const length = Math.floor(audioCtx.sampleRate * durationSec);
+        const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < length; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+          b6 = white * 0.115926;
+        }
+        return buffer;
+      }
+
+      function toggleMute() {
+        muted = !muted;
+        const c = ensureContext();
+        if (c && masterGain) {
+          masterGain.gain.setTargetAtTime(muted ? 0 : 1, c.currentTime, 0.04);
+        }
+        return muted;
+      }
+
+      // Continuous gentle Nile waves loop that intensifies as water rises
+      function startWaterLoop() {
+        const c = ensureContext();
+        if (!c || waterRunning) return;
+
+        try {
+          // Layer 1: Gentle rolling river waves
+          waterSource = c.createBufferSource();
+          waterSource.buffer = noiseBuffer;
+          waterSource.loop = true;
+
+          waterFilter = c.createBiquadFilter();
+          waterFilter.type = 'bandpass';
+          waterFilter.frequency.value = 340;
+          waterFilter.Q.value = 0.85;
+
+          // Slow LFO sweeps filter frequency to create rhythmic wave swells
+          waterLfo = c.createOscillator();
+          waterLfo.type = 'sine';
+          waterLfo.frequency.value = 0.24;
+          const lfoGain = c.createGain();
+          lfoGain.gain.value = 175;
+          waterLfo.connect(lfoGain);
+          lfoGain.connect(waterFilter.frequency);
+
+          waterGain = c.createGain();
+          waterGain.gain.setValueAtTime(0.001, c.currentTime);
+          waterGain.gain.linearRampToValueAtTime(0.11, c.currentTime + 0.6);
+
+          waterSource.connect(waterFilter);
+          waterFilter.connect(waterGain);
+          waterGain.connect(masterGain);
+
+          // Layer 2: Soft high water shimmer / trickle
+          waterTrickleSource = c.createBufferSource();
+          waterTrickleSource.buffer = noiseBuffer;
+          waterTrickleSource.loop = true;
+          waterTrickleSource.playbackRate.value = 1.25;
+
+          const trickleFilter = c.createBiquadFilter();
+          trickleFilter.type = 'bandpass';
+          trickleFilter.frequency.value = 1350;
+          trickleFilter.Q.value = 1.6;
+
+          trickleGain = c.createGain();
+          trickleGain.gain.setValueAtTime(0.001, c.currentTime);
+          trickleGain.gain.linearRampToValueAtTime(0.032, c.currentTime + 0.6);
+
+          waterTrickleSource.connect(trickleFilter);
+          trickleFilter.connect(trickleGain);
+          trickleGain.connect(masterGain);
+
+          waterSource.start();
+          waterTrickleSource.start();
+          waterLfo.start();
+          waterRunning = true;
+        } catch (e) {}
+      }
+
+      function updateWaterLevel(pct) {
+        if (!ctx || !waterRunning || !waterGain || !waterFilter) return;
+        const ratio = Math.max(0, Math.min(1, pct / 100));
+        // Volume rises smoothly from 0.10 to 0.34 as lake fills up
+        waterGain.gain.setTargetAtTime(0.10 + ratio * 0.24, ctx.currentTime, 0.2);
+        if (trickleGain) {
+          trickleGain.gain.setTargetAtTime(0.025 + ratio * 0.065, ctx.currentTime, 0.2);
+        }
+        // Waves sound slightly brighter and closer as water nears the top
+        waterFilter.frequency.setTargetAtTime(320 + ratio * 240, ctx.currentTime, 0.25);
+      }
+
+      function stopWaterLoop() {
+        if (!waterRunning) return;
+        waterRunning = false;
+        try {
+          const now = ctx ? ctx.currentTime : 0;
+          if (waterGain && ctx) {
+            waterGain.gain.cancelScheduledValues(now);
+            waterGain.gain.setTargetAtTime(0.0001, now, 0.08);
+          }
+          if (trickleGain && ctx) {
+            trickleGain.gain.cancelScheduledValues(now);
+            trickleGain.gain.setTargetAtTime(0.0001, now, 0.08);
+          }
+          const s1 = waterSource, s2 = waterTrickleSource, lfo = waterLfo;
+          waterSource = null;
+          waterTrickleSource = null;
+          waterLfo = null;
+          setTimeout(() => {
+            try { if (s1) s1.stop(); } catch (e) {}
+            try { if (s2) s2.stop(); } catch (e) {}
+            try { if (lfo) lfo.stop(); } catch (e) {}
+          }, 300);
+        } catch (e) {}
+      }
+
+      // Cute water bubble + mini splash when picking up a block from the river bank
+      function playWaterPickup() {
+        const c = ensureContext();
+        if (!c) return;
+        const now = c.currentTime;
+
+        // Bubble bloop
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(310, now);
+        osc.frequency.exponentialRampToValueAtTime(640, now + 0.09);
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.12);
+
+        // Short water splash burst
+        const splash = c.createBufferSource();
+        splash.buffer = noiseBuffer;
+        const filter = c.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(950, now);
+        filter.frequency.exponentialRampToValueAtTime(420, now + 0.14);
+        filter.Q.value = 1.2;
+        const sg = c.createGain();
+        sg.gain.setValueAtTime(0.16, now);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        splash.connect(filter);
+        filter.connect(sg);
+        sg.connect(masterGain);
+        splash.start(now, Math.random() * 1.5, 0.16);
+      }
+
+      // Solid sandstone thud + ascending happy chime when placing a piece on the plateau
+      function playStonePlace(stepIndex) {
+        const c = ensureContext();
+        if (!c) return;
+        const now = c.currentTime;
+
+        // 1) Soft sandstone block thud
+        const thud = c.createOscillator();
+        const tg = c.createGain();
+        thud.type = 'triangle';
+        thud.frequency.setValueAtTime(145, now);
+        thud.frequency.exponentialRampToValueAtTime(58, now + 0.11);
+        tg.gain.setValueAtTime(0.24, now);
+        tg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        thud.connect(tg);
+        tg.connect(masterGain);
+        thud.start(now);
+        thud.stop(now + 0.14);
+
+        // Subtle stone scrape texture
+        const grit = c.createBufferSource();
+        grit.buffer = noiseBuffer;
+        const gf = c.createBiquadFilter();
+        gf.type = 'lowpass';
+        gf.frequency.value = 480;
+        const gg = c.createGain();
+        gg.gain.setValueAtTime(0.15, now);
+        gg.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        grit.connect(gf);
+        gf.connect(gg);
+        gg.connect(masterGain);
+        grit.start(now, Math.random(), 0.09);
+
+        // 2) Bright ascending pentatonic chime (C5 -> D5 -> E5 -> G5 -> A5 -> C6)
+        const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+        const baseFreq = scale[Math.min(scale.length - 1, Math.max(0, stepIndex - 1))];
+        playBellNote(baseFreq, now + 0.04, 0.24, 0.16);
+        playBellNote(baseFreq * 1.25, now + 0.12, 0.30, 0.13);
+      }
+
+      function playBellNote(freq, startTime, duration, volume = 0.14) {
+        const c = ensureContext();
+        if (!c) return;
+        const osc = c.createOscillator();
+        const overtone = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sine';
+        overtone.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, startTime);
+        overtone.frequency.setValueAtTime(freq * 2, startTime);
+
+        const ovGain = c.createGain();
+        ovGain.gain.value = 0.18;
+
+        g.gain.setValueAtTime(0.001, startTime);
+        g.gain.linearRampToValueAtTime(volume, startTime + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+        osc.connect(g);
+        overtone.connect(ovGain);
+        ovGain.connect(g);
+        g.connect(masterGain);
+
+        osc.start(startTime);
+        overtone.start(startTime);
+        osc.stop(startTime + duration + 0.02);
+        overtone.stop(startTime + duration + 0.02);
+      }
+
+      // Gentle kid-friendly wooden "boop" on wrong slot
+      function playGentleOops() {
+        const c = ensureContext();
+        if (!c) return;
+        const now = c.currentTime;
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.16);
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+
+      // Big water wave splash when water reaches 100% or enters experience
+      function playWaveSplash(heavy = false) {
+        const c = ensureContext();
+        if (!c) return;
+        const now = c.currentTime;
+        const dur = heavy ? 1.15 : 0.45;
+
+        const src = c.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = c.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(heavy ? 700 : 880, now);
+        filter.frequency.exponentialRampToValueAtTime(220, now + dur);
+        filter.Q.value = 0.8;
+
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(heavy ? 0.36 : 0.2, now + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(masterGain);
+        src.start(now, Math.random(), dur + 0.05);
+
+        if (heavy) {
+          // Gentle encouraging descending notes
+          playBellNote(392.0, now + 0.2, 0.25, 0.12);
+          playBellNote(329.63, now + 0.42, 0.28, 0.12);
+          playBellNote(261.63, now + 0.65, 0.42, 0.13);
+        }
+      }
+
+      // Celebratory golden fanfare on saving the temple
+      function playVictoryFanfare() {
+        const c = ensureContext();
+        if (!c) return;
+        const now = c.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+        notes.forEach((f, idx) => {
+          playBellNote(f, now + idx * 0.10, idx === notes.length - 1 ? 0.85 : 0.35, 0.15);
+        });
+      }
+
+      // Simulator water & crane sound while dragging slider
+      function playSimulatorMotion(p) {
+        const c = ensureContext();
+        if (!c) return;
+        const now = performance.now();
+
+        if (now - lastSliderTick > 95) {
+          lastSliderTick = now;
+          const t = c.currentTime;
+          // Gentle water ripple modulated by height
+          const src = c.createBufferSource();
+          src.buffer = noiseBuffer;
+          const f = c.createBiquadFilter();
+          f.type = 'bandpass';
+          f.frequency.value = 420 + p * 5;
+          f.Q.value = 1.4;
+          const g = c.createGain();
+          g.gain.setValueAtTime(0.09, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+          src.connect(f);
+          f.connect(g);
+          g.connect(masterGain);
+          src.start(t, Math.random() * 2, 0.12);
+        }
+
+        // Magical golden sunbeam chord when reaching 1968
+        if (p >= 94 && !solarChordPlayed) {
+          solarChordPlayed = true;
+          const t = c.currentTime;
+          playBellNote(523.25, t, 0.7, 0.11);
+          playBellNote(659.25, t + 0.08, 0.75, 0.11);
+          playBellNote(783.99, t + 0.16, 0.8, 0.12);
+          playBellNote(1046.5, t + 0.25, 1.0, 0.13);
+        } else if (p < 85) {
+          solarChordPlayed = false;
+        }
+      }
+
+      return {
+        ensureContext,
+        toggleMute,
+        startWaterLoop,
+        updateWaterLevel,
+        stopWaterLoop,
+        playWaterPickup,
+        playStonePlace,
+        playGentleOops,
+        playWaveSplash,
+        playVictoryFanfare,
+        playSimulatorMotion
+      };
+    })();
+
     // 6 unmistakably distinct shapes + color cues so young children match visually without reading
     const PIECES = [
       {
@@ -1019,346 +1435,4 @@
         svg: `<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
           <ellipse cx="52" cy="16" rx="5" ry="12" fill="#f472b6" stroke="#831843" stroke-width="2"/>
           <ellipse cx="68" cy="16" rx="5" ry="12" fill="#f472b6" stroke="#831843" stroke-width="2"/>
-          <circle cx="60" cy="20" r="6" fill="#fde047" stroke="#92400e" stroke-width="1.5"/>
-          <path d="M36 72 L42 30 Q60 22 78 30 L84 72 Z" fill="#1e293b" stroke="#f472b6" stroke-width="2.5"/>
-          <ellipse cx="60" cy="46" rx="15" ry="16" fill="#f6c28b" stroke="#7c4a1d" stroke-width="2"/>
-          <circle cx="54" cy="44" r="2.4" fill="#1e293b"/>
-          <circle cx="66" cy="44" r="2.4" fill="#1e293b"/>
-          <path d="M55 52 Q60 56 65 52" fill="none" stroke="#7c4a1d" stroke-width="2.2" stroke-linecap="round"/>
-          <path d="M44 65 Q60 75 76 65" fill="none" stroke="#fde047" stroke-width="4" stroke-linecap="round"/>
-        </svg>`
-      }
-    ];
-
-    let selectedId = null;
-    let placedIds = new Set();
-    let waterLevel = 0;
-    let gameLoop = null;
-    let isRunning = false;
-    let trayOrder = [];
-
-    function playTone(freq, duration = 0.16, type = 'sine') {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.09, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + duration);
-      } catch (e) {}
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(el._timer);
-      el._timer = setTimeout(() => el.classList.remove('show'), 2600);
-    }
-
-    function burstStars() {
-      const layer = document.getElementById('confetti-layer');
-      const icons = ['⭐', '🌟', '✨', '☀'];
-      for (let i = 0; i < 18; i++) {
-        const star = document.createElement('div');
-        star.className = 'star-burst';
-        star.textContent = icons[i % icons.length];
-        star.style.left = `${10 + Math.random() * 80}%`;
-        star.style.top = `${45 + Math.random() * 35}%`;
-        star.style.animationDelay = `${Math.random() * 0.4}s`;
-        layer.appendChild(star);
-        setTimeout(() => star.remove(), 2100);
-      }
-    }
-
-    function shuffle(arr) {
-      const copy = [...arr];
-      for (let i = copy.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-      }
-      return copy;
-    }
-
-    function enterExperience() {
-      document.getElementById('cover-screen').classList.add('hidden');
-      playTone(480, 0.12);
-      switchView('game');
-      startGame();
-      showToast('اسحب كل شكل من تحت إلى نفس شكله ولونه فوق!');
-    }
-
-    function showCover() {
-      clearInterval(gameLoop);
-      isRunning = false;
-      document.getElementById('cover-screen').classList.remove('hidden');
-    }
-
-    function renderBoard() {
-      const grid = document.getElementById('blueprint-grid');
-      const tray = document.getElementById('blocks-tray');
-      grid.innerHTML = '';
-      tray.innerHTML = '';
-
-      // Top slots with matching visual ghost shadow + matching colored dashed border
-      PIECES.forEach(piece => {
-        const slot = document.createElement('div');
-        slot.className = 'slot';
-        slot.dataset.id = piece.id;
-        slot.style.setProperty('--piece-color', piece.color);
-        slot.innerHTML = `
-          <span class="slot-dot"></span>
-          <div class="ghost-wrap">${piece.svg}</div>
-          <div class="slot-title">${piece.name}</div>
-        `;
-
-        // Click to place
-        slot.onclick = () => placePiece(selectedId, piece, slot);
-
-        // Drag & Drop support
-        slot.ondragover = (e) => {
-          e.preventDefault();
-          if (!placedIds.has(piece.id)) slot.classList.add('drag-over');
-        };
-        slot.ondragleave = () => slot.classList.remove('drag-over');
-        slot.ondrop = (e) => {
-          e.preventDefault();
-          slot.classList.remove('drag-over');
-          const draggedId = e.dataTransfer.getData('text/plain') || selectedId;
-          placePiece(draggedId, piece, slot);
-        };
-
-        grid.appendChild(slot);
-      });
-
-      // Bottom shuffled tray
-      trayOrder = shuffle(PIECES);
-      trayOrder.forEach((piece) => {
-        const card = document.createElement('div');
-        card.className = 'block-card';
-        card.dataset.id = piece.id;
-        card.draggable = true;
-        card.style.setProperty('--piece-color', piece.color);
-        card.innerHTML = `
-          <span class="block-dot"></span>
-          <div class="block-icon-wrap">${piece.svg}</div>
-          <div class="block-name">${piece.name}</div>
-        `;
-
-        card.onclick = () => selectBlock(piece.id);
-        card.ondragstart = (e) => {
-          if (!isRunning || placedIds.has(piece.id)) {
-            e.preventDefault();
-            return;
-          }
-          selectBlock(piece.id);
-          e.dataTransfer.setData('text/plain', piece.id);
-        };
-
-        tray.appendChild(card);
-      });
-    }
-
-    function selectBlock(id) {
-      if (!isRunning || placedIds.has(id)) return;
-      selectedId = id;
-      playTone(390, 0.08);
-
-      document.querySelectorAll('.block-card').forEach(c => {
-        c.classList.toggle('selected', c.dataset.id === id);
-      });
-      document.querySelectorAll('.slot').forEach(s => {
-        s.classList.toggle('highlight', !s.classList.contains('filled'));
-      });
-    }
-
-    function placePiece(pickedId, targetPiece, slotEl) {
-      if (!isRunning || placedIds.has(targetPiece.id)) return;
-      if (!pickedId) {
-        showToast('اضغط على شكل من الأسفل أو اسحبه لفوق!');
-        return;
-      }
-
-      if (pickedId === targetPiece.id) {
-        placedIds.add(targetPiece.id);
-        slotEl.classList.add('filled');
-        slotEl.classList.remove('highlight', 'drag-over');
-
-        const card = document.querySelector(`.block-card[data-id="${targetPiece.id}"]`);
-        if (card) {
-          card.classList.remove('selected');
-          card.classList.add('placed');
-          card.draggable = false;
-        }
-        selectedId = null;
-        document.querySelectorAll('.slot').forEach(s => s.classList.remove('highlight'));
-
-        document.getElementById('rescued-count').textContent = `${placedIds.size} / ${PIECES.length}`;
-        playTone(587, 0.12);
-        setTimeout(() => playTone(784, 0.16), 90);
-        showToast(`⭐ ${targetPiece.praise}!`);
-
-        if (placedIds.size === PIECES.length) {
-          finishGame(true);
-        }
-      } else {
-        slotEl.classList.add('wrong');
-        playTone(220, 0.15, 'triangle');
-        showToast('جرّب الشكل اللي شبهه وبنفس اللون!');
-        setTimeout(() => slotEl.classList.remove('wrong'), 400);
-      }
-    }
-
-    function updateHUD() {
-      const pct = Math.min(100, Math.round(waterLevel));
-      const pctEl = document.getElementById('water-pct');
-      pctEl.textContent = `${pct}%`;
-      pctEl.classList.toggle('danger', pct >= 70);
-      document.getElementById('water-bar').style.width = `${pct}%`;
-      document.getElementById('rising-water').style.height = `${pct}%`;
-    }
-
-    function startGame() {
-      clearInterval(gameLoop);
-      selectedId = null;
-      placedIds.clear();
-      waterLevel = 0;
-      isRunning = true;
-
-      document.getElementById('confetti-layer').innerHTML = '';
-      document.getElementById('plateau').classList.remove('victory');
-      document.getElementById('rescued-count').textContent = `0 / ${PIECES.length}`;
-      document.getElementById('overlay').classList.add('hidden');
-      renderBoard();
-      updateHUD();
-
-      // Gentle 90-second pace comfortable for young children
-      gameLoop = setInterval(() => {
-        waterLevel += (100 / (90 * 4));
-        updateHUD();
-        if (waterLevel >= 100) {
-          finishGame(false);
-        }
-      }, 250);
-    }
-
-    function finishGame(won) {
-      clearInterval(gameLoop);
-      isRunning = false;
-
-      const modal = document.getElementById('modal-content');
-      if (won) {
-        document.getElementById('plateau').classList.add('victory');
-        burstStars();
-        playTone(523, 0.14);
-        setTimeout(() => playTone(659, 0.14), 120);
-        setTimeout(() => playTone(784, 0.16), 240);
-        setTimeout(() => playTone(1046, 0.3), 360);
-
-        modal.innerHTML = `
-          <h2>🌟 برافو يا بطل! أنقذت المعبد! 🌟</h2>
-          <p>
-            رجّعت كل قطع <strong>معبد أبو سمبل</strong> فوق الجبل بأمان قبل ما المياه تغرقه!<br>
-            دلوقتي الشمس الذهبية بتنوّر المعبد من جديد ☀
-          </p>
-          <div class="modal-actions">
-            <button class="action-btn" onclick="startGame()">العب تاني</button>
-            <button class="action-btn secondary" onclick="switchView('sim')">شوف قصة النقل</button>
-          </div>
-        `;
-      } else {
-        playTone(210, 0.25, 'triangle');
-        modal.innerHTML = `
-          <h2>🌊 المياه وصلت للمعبد!</h2>
-          <p>
-            أنقذت <strong>${placedIds.size} قطع</strong> جميلة!<br>
-            يلا نجرّب مرة تانية بسرعة عشان ننقذ كل القطع قبل المياه.
-          </p>
-          <div class="modal-actions">
-            <button class="action-btn" onclick="startGame()">حاول تاني</button>
-            <button class="action-btn secondary" onclick="switchView('sim')">شوف قصة النقل</button>
-          </div>
-        `;
-      }
-      setTimeout(() => document.getElementById('overlay').classList.remove('hidden'), won ? 950 : 250);
-    }
-
-    function switchView(name) {
-      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-      document.getElementById(`view-${name}`).classList.add('active');
-      document.querySelectorAll('.tab-btn').forEach((b, i) => {
-        b.classList.toggle('active', (name === 'game' && i === 0) || (name === 'sim' && i === 1));
-      });
-      if (name === 'sim') {
-        clearInterval(gameLoop);
-        isRunning = false;
-      }
-    }
-
-    function updateSimulator(val) {
-      const p = Number(val);
-      const t = p / 100;
-
-      const templeX = 150 + t * 515;
-      const templeY = 162 - t * 102;
-      const templeBottom = templeY + 84;
-      const waterY = 260 - t * 68;
-      const meters = Math.round(t * 65);
-
-      document.getElementById('sim-temple').setAttribute('transform', `translate(${templeX}, ${templeY})`);
-      document.getElementById('sim-water-group').setAttribute('transform', `translate(0, ${waterY})`);
-      document.getElementById('sim-height').textContent = `+${meters} متر`;
-      document.getElementById('sim-ghost').setAttribute('opacity', p > 12 ? '1' : '0');
-      document.getElementById('sim-crane').setAttribute('opacity', (p >= 15 && p <= 88) ? '1' : '0');
-
-      const ruler = document.getElementById('sim-ruler');
-      ruler.setAttribute('opacity', p > 8 ? '1' : '0');
-      document.getElementById('ruler-line').setAttribute('y2', templeBottom);
-      document.getElementById('ruler-top-dot').setAttribute('cy', templeBottom);
-      const rulerLabel = document.getElementById('ruler-label');
-      rulerLabel.setAttribute('y', (246 + templeBottom) / 2 + 5);
-      rulerLabel.textContent = `+${meters}م`;
-
-      document.getElementById('sim-sunbeam').setAttribute('opacity', p >= 94 ? '1' : '0');
-
-      const yearEl = document.getElementById('sim-year');
-      const stageEl = document.getElementById('sim-stage-text');
-
-      if (p < 25) {
-        yearEl.textContent = 'عام 1964';
-        stageEl.textContent = 'المعبد في مكانه القديم قبل ارتفاع مياه البحيرة';
-      } else if (p < 60) {
-        yearEl.textContent = 'عام 1965 – 1966';
-        stageEl.textContent = 'نقل قطع المعبد الضخمة بالأوناش بعيداً عن المياه';
-      } else if (p < 94) {
-        yearEl.textContent = 'عام 1967';
-        stageEl.textContent = 'إعادة تركيب المعبد بدقة فوق الجبل المرتفع';
-      } else {
-        yearEl.textContent = 'عام 1968 — تم الإنقاذ!';
-        stageEl.textContent = 'المعبد بأمان فوق الجبل والشمس تنوّر بوابته من جديد';
-      }
-    }
-
-    document.addEventListener('keydown', (e) => {
-      const cover = document.getElementById('cover-screen');
-      if (!cover.classList.contains('hidden')) {
-        if (e.key === 'Enter' || e.key === ' ') enterExperience();
-        return;
-      }
-      if (!isRunning) return;
-      const num = parseInt(e.key, 10);
-      if (num >= 1 && num <= trayOrder.length) {
-        selectBlock(trayOrder[num - 1].id);
-      }
-    });
-
-    renderBoard();
-    updateSimulator(0);
-  </script>
-</body>
-</html>
+          <circle cx="60" cy="20" r="6" fill="#fde047" stroke="#9
