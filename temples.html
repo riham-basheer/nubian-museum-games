@@ -960,9 +960,6 @@
   <script>
     /* ============================================================
        Self-Contained Web Audio Engine (Zero External Audio Files)
-       Includes: Nile flowing water loop, splashes, bubbles, stone
-       placement thud, kid-friendly pentatonic chimes, victory
-       fanfare, wave crash, and solar alignment shimmer.
        ============================================================ */
     const AudioEngine = (() => {
       let ctx = null;
@@ -970,7 +967,6 @@
       let muted = false;
       let noiseBuffer = null;
 
-      // Ambient water nodes
       let waterRunning = false;
       let waterSource = null;
       let waterTrickleSource = null;
@@ -979,7 +975,6 @@
       let waterGain = null;
       let trickleGain = null;
 
-      // Simulator throttle & solar trigger
       let lastSliderTick = 0;
       let solarChordPlayed = false;
 
@@ -995,7 +990,7 @@
             noiseBuffer = createPinkNoiseBuffer(ctx, 3.5);
           }
           if (ctx.state === 'suspended') {
-            ctx.resume();
+            ctx.resume().catch(() => {});
           }
           return ctx;
         } catch (e) {
@@ -1003,7 +998,6 @@
         }
       }
 
-      // Smooth pink/brown-tinted noise for realistic water & stone textures
       function createPinkNoiseBuffer(audioCtx, durationSec) {
         const length = Math.floor(audioCtx.sampleRate * durationSec);
         const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
@@ -1032,13 +1026,11 @@
         return muted;
       }
 
-      // Continuous gentle Nile waves loop that intensifies as water rises
       function startWaterLoop() {
         const c = ensureContext();
-        if (!c || waterRunning) return;
+        if (!c || !noiseBuffer || waterRunning) return;
 
         try {
-          // Layer 1: Gentle rolling river waves
           waterSource = c.createBufferSource();
           waterSource.buffer = noiseBuffer;
           waterSource.loop = true;
@@ -1048,7 +1040,6 @@
           waterFilter.frequency.value = 340;
           waterFilter.Q.value = 0.85;
 
-          // Slow LFO sweeps filter frequency to create rhythmic wave swells
           waterLfo = c.createOscillator();
           waterLfo.type = 'sine';
           waterLfo.frequency.value = 0.24;
@@ -1065,7 +1056,6 @@
           waterFilter.connect(waterGain);
           waterGain.connect(masterGain);
 
-          // Layer 2: Soft high water shimmer / trickle
           waterTrickleSource = c.createBufferSource();
           waterTrickleSource.buffer = noiseBuffer;
           waterTrickleSource.loop = true;
@@ -1094,12 +1084,10 @@
       function updateWaterLevel(pct) {
         if (!ctx || !waterRunning || !waterGain || !waterFilter) return;
         const ratio = Math.max(0, Math.min(1, pct / 100));
-        // Volume rises smoothly from 0.10 to 0.34 as lake fills up
         waterGain.gain.setTargetAtTime(0.10 + ratio * 0.24, ctx.currentTime, 0.2);
         if (trickleGain) {
           trickleGain.gain.setTargetAtTime(0.025 + ratio * 0.065, ctx.currentTime, 0.2);
         }
-        // Waves sound slightly brighter and closer as water nears the top
         waterFilter.frequency.setTargetAtTime(320 + ratio * 240, ctx.currentTime, 0.25);
       }
 
@@ -1128,13 +1116,11 @@
         } catch (e) {}
       }
 
-      // Cute water bubble + mini splash when picking up a block from the river bank
       function playWaterPickup() {
         const c = ensureContext();
-        if (!c) return;
+        if (!c || !noiseBuffer) return;
         const now = c.currentTime;
 
-        // Bubble bloop
         const osc = c.createOscillator();
         const g = c.createGain();
         osc.type = 'sine';
@@ -1147,7 +1133,6 @@
         osc.start(now);
         osc.stop(now + 0.12);
 
-        // Short water splash burst
         const splash = c.createBufferSource();
         splash.buffer = noiseBuffer;
         const filter = c.createBiquadFilter();
@@ -1164,13 +1149,11 @@
         splash.start(now, Math.random() * 1.5, 0.16);
       }
 
-      // Solid sandstone thud + ascending happy chime when placing a piece on the plateau
       function playStonePlace(stepIndex) {
         const c = ensureContext();
-        if (!c) return;
+        if (!c || !noiseBuffer) return;
         const now = c.currentTime;
 
-        // 1) Soft sandstone block thud
         const thud = c.createOscillator();
         const tg = c.createGain();
         thud.type = 'triangle';
@@ -1183,7 +1166,6 @@
         thud.start(now);
         thud.stop(now + 0.14);
 
-        // Subtle stone scrape texture
         const grit = c.createBufferSource();
         grit.buffer = noiseBuffer;
         const gf = c.createBiquadFilter();
@@ -1197,7 +1179,6 @@
         gg.connect(masterGain);
         grit.start(now, Math.random(), 0.09);
 
-        // 2) Bright ascending pentatonic chime (C5 -> D5 -> E5 -> G5 -> A5 -> C6)
         const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
         const baseFreq = scale[Math.min(scale.length - 1, Math.max(0, stepIndex - 1))];
         playBellNote(baseFreq, now + 0.04, 0.24, 0.16);
@@ -1233,7 +1214,6 @@
         overtone.stop(startTime + duration + 0.02);
       }
 
-      // Gentle kid-friendly wooden "boop" on wrong slot
       function playGentleOops() {
         const c = ensureContext();
         if (!c) return;
@@ -1251,10 +1231,9 @@
         osc.stop(now + 0.19);
       }
 
-      // Big water wave splash when water reaches 100% or enters experience
       function playWaveSplash(heavy = false) {
         const c = ensureContext();
-        if (!c) return;
+        if (!c || !noiseBuffer) return;
         const now = c.currentTime;
         const dur = heavy ? 1.15 : 0.45;
 
@@ -1277,14 +1256,12 @@
         src.start(now, Math.random(), dur + 0.05);
 
         if (heavy) {
-          // Gentle encouraging descending notes
           playBellNote(392.0, now + 0.2, 0.25, 0.12);
           playBellNote(329.63, now + 0.42, 0.28, 0.12);
           playBellNote(261.63, now + 0.65, 0.42, 0.13);
         }
       }
 
-      // Celebratory golden fanfare on saving the temple
       function playVictoryFanfare() {
         const c = ensureContext();
         if (!c) return;
@@ -1295,16 +1272,14 @@
         });
       }
 
-      // Simulator water & crane sound while dragging slider
       function playSimulatorMotion(p) {
         const c = ensureContext();
-        if (!c) return;
+        if (!c || !noiseBuffer) return;
         const now = performance.now();
 
         if (now - lastSliderTick > 95) {
           lastSliderTick = now;
           const t = c.currentTime;
-          // Gentle water ripple modulated by height
           const src = c.createBufferSource();
           src.buffer = noiseBuffer;
           const f = c.createBiquadFilter();
@@ -1320,7 +1295,6 @@
           src.start(t, Math.random() * 2, 0.12);
         }
 
-        // Magical golden sunbeam chord when reaching 1968
         if (p >= 94 && !solarChordPlayed) {
           solarChordPlayed = true;
           const t = c.currentTime;
@@ -1348,7 +1322,6 @@
       };
     })();
 
-    // 6 unmistakably distinct shapes + color cues so young children match visually without reading
     const PIECES = [
       {
         id: 'winged-sun',
@@ -1435,4 +1408,351 @@
         svg: `<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
           <ellipse cx="52" cy="16" rx="5" ry="12" fill="#f472b6" stroke="#831843" stroke-width="2"/>
           <ellipse cx="68" cy="16" rx="5" ry="12" fill="#f472b6" stroke="#831843" stroke-width="2"/>
-          <circle cx="60" cy="20" r="6" fill="#fde047" stroke="#9
+          <circle cx="60" cy="20" r="6" fill="#fde047" stroke="#92400e" stroke-width="1.5"/>
+          <path d="M36 72 L42 30 Q60 22 78 30 L84 72 Z" fill="#1e293b" stroke="#f472b6" stroke-width="2.5"/>
+          <ellipse cx="60" cy="46" rx="15" ry="16" fill="#f6c28b" stroke="#7c4a1d" stroke-width="2"/>
+          <circle cx="54" cy="44" r="2.4" fill="#1e293b"/>
+          <circle cx="66" cy="44" r="2.4" fill="#1e293b"/>
+          <path d="M55 52 Q60 56 65 52" fill="none" stroke="#7c4a1d" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M44 65 Q60 75 76 65" fill="none" stroke="#fde047" stroke-width="4" stroke-linecap="round"/>
+        </svg>`
+      }
+    ];
+
+    let selectedId = null;
+    let placedIds = new Set();
+    let waterLevel = 0;
+    let gameLoop = null;
+    let isRunning = false;
+    let trayOrder = [];
+
+    function toggleSound() {
+      const isMuted = AudioEngine.toggleMute();
+      const btn = document.getElementById('sound-toggle');
+      btn.classList.toggle('muted', isMuted);
+      btn.textContent = isMuted ? '🔇 صامت' : '🔊 الصوت';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function burstStars() {
+      const layer = document.getElementById('confetti-layer');
+      const icons = ['⭐', '🌟', '✨', '☀'];
+      for (let i = 0; i < 18; i++) {
+        const star = document.createElement('div');
+        star.className = 'star-burst';
+        star.textContent = icons[i % icons.length];
+        star.style.left = `${10 + Math.random() * 80}%`;
+        star.style.top = `${45 + Math.random() * 35}%`;
+        star.style.animationDelay = `${Math.random() * 0.4}s`;
+        layer.appendChild(star);
+        setTimeout(() => star.remove(), 2100);
+      }
+    }
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function enterExperience() {
+      document.getElementById('cover-screen').classList.add('hidden');
+      try {
+        AudioEngine.ensureContext();
+        AudioEngine.playWaveSplash(false);
+      } catch (e) {}
+      switchView('game');
+      startGame();
+      showToast('اسحب كل شكل من تحت إلى نفس شكله ولونه فوق!');
+    }
+
+    function showCover() {
+      clearInterval(gameLoop);
+      isRunning = false;
+      AudioEngine.stopWaterLoop();
+      document.getElementById('cover-screen').classList.remove('hidden');
+    }
+
+    function renderBoard() {
+      const grid = document.getElementById('blueprint-grid');
+      const tray = document.getElementById('blocks-tray');
+      grid.innerHTML = '';
+      tray.innerHTML = '';
+
+      PIECES.forEach(piece => {
+        const slot = document.createElement('div');
+        slot.className = 'slot';
+        slot.dataset.id = piece.id;
+        slot.style.setProperty('--piece-color', piece.color);
+        slot.innerHTML = `
+          <span class="slot-dot"></span>
+          <div class="ghost-wrap">${piece.svg}</div>
+          <div class="slot-title">${piece.name}</div>
+        `;
+
+        slot.onclick = () => placePiece(selectedId, piece, slot);
+
+        slot.ondragover = (e) => {
+          e.preventDefault();
+          if (!placedIds.has(piece.id)) slot.classList.add('drag-over');
+        };
+        slot.ondragleave = () => slot.classList.remove('drag-over');
+        slot.ondrop = (e) => {
+          e.preventDefault();
+          slot.classList.remove('drag-over');
+          const draggedId = e.dataTransfer.getData('text/plain') || selectedId;
+          placePiece(draggedId, piece, slot);
+        };
+
+        grid.appendChild(slot);
+      });
+
+      trayOrder = shuffle(PIECES);
+      trayOrder.forEach((piece) => {
+        const card = document.createElement('div');
+        card.className = 'block-card';
+        card.dataset.id = piece.id;
+        card.draggable = true;
+        card.style.setProperty('--piece-color', piece.color);
+        card.innerHTML = `
+          <span class="block-dot"></span>
+          <div class="block-icon-wrap">${piece.svg}</div>
+          <div class="block-name">${piece.name}</div>
+        `;
+
+        card.onclick = () => selectBlock(piece.id);
+        card.ondragstart = (e) => {
+          if (!isRunning || placedIds.has(piece.id)) {
+            e.preventDefault();
+            return;
+          }
+          selectBlock(piece.id);
+          e.dataTransfer.setData('text/plain', piece.id);
+        };
+
+        tray.appendChild(card);
+      });
+    }
+
+    function selectBlock(id) {
+      if (!isRunning || placedIds.has(id)) return;
+      selectedId = id;
+      AudioEngine.playWaterPickup();
+
+      document.querySelectorAll('.block-card').forEach(c => {
+        c.classList.toggle('selected', c.dataset.id === id);
+      });
+      document.querySelectorAll('.slot').forEach(s => {
+        s.classList.toggle('highlight', !s.classList.contains('filled'));
+      });
+    }
+
+    function placePiece(pickedId, targetPiece, slotEl) {
+      if (!isRunning || placedIds.has(targetPiece.id)) return;
+      if (!pickedId) {
+        showToast('اضغط على شكل من الأسفل أو اسحبه لفوق!');
+        return;
+      }
+
+      if (pickedId === targetPiece.id) {
+        placedIds.add(targetPiece.id);
+        slotEl.classList.add('filled');
+        slotEl.classList.remove('highlight', 'drag-over');
+
+        const card = document.querySelector(`.block-card[data-id="${targetPiece.id}"]`);
+        if (card) {
+          card.classList.remove('selected');
+          card.classList.add('placed');
+          card.draggable = false;
+        }
+        selectedId = null;
+        document.querySelectorAll('.slot').forEach(s => s.classList.remove('highlight'));
+
+        document.getElementById('rescued-count').textContent = `${placedIds.size} / ${PIECES.length}`;
+        AudioEngine.playStonePlace(placedIds.size);
+        showToast(`⭐ ${targetPiece.praise}!`);
+
+        if (placedIds.size === PIECES.length) {
+          finishGame(true);
+        }
+      } else {
+        slotEl.classList.add('wrong');
+        AudioEngine.playGentleOops();
+        showToast('جرّب الشكل اللي شبهه وبنفس اللون!');
+        setTimeout(() => slotEl.classList.remove('wrong'), 400);
+      }
+    }
+
+    function updateHUD() {
+      const pct = Math.min(100, Math.round(waterLevel));
+      const pctEl = document.getElementById('water-pct');
+      pctEl.textContent = `${pct}%`;
+      pctEl.classList.toggle('danger', pct >= 70);
+      document.getElementById('water-bar').style.width = `${pct}%`;
+      document.getElementById('rising-water').style.height = `${pct}%`;
+      AudioEngine.updateWaterLevel(pct);
+    }
+
+    function startWaterTimer() {
+      clearInterval(gameLoop);
+      isRunning = true;
+      AudioEngine.startWaterLoop();
+      gameLoop = setInterval(() => {
+        waterLevel += (100 / (90 * 4));
+        updateHUD();
+        if (waterLevel >= 100) {
+          finishGame(false);
+        }
+      }, 250);
+    }
+
+    function startGame() {
+      clearInterval(gameLoop);
+      selectedId = null;
+      placedIds.clear();
+      waterLevel = 0;
+
+      document.getElementById('confetti-layer').innerHTML = '';
+      document.getElementById('plateau').classList.remove('victory');
+      document.getElementById('rescued-count').textContent = `0 / ${PIECES.length}`;
+      document.getElementById('overlay').classList.add('hidden');
+      renderBoard();
+      updateHUD();
+      startWaterTimer();
+    }
+
+    function finishGame(won) {
+      clearInterval(gameLoop);
+      isRunning = false;
+      AudioEngine.stopWaterLoop();
+
+      const modal = document.getElementById('modal-content');
+      if (won) {
+        document.getElementById('plateau').classList.add('victory');
+        burstStars();
+        AudioEngine.playVictoryFanfare();
+
+        modal.innerHTML = `
+          <h2>🌟 برافو يا بطل! أنقذت المعبد! 🌟</h2>
+          <p>
+            رجّعت كل قطع <strong>معبد أبو سمبل</strong> فوق الجبل بأمان قبل ما المياه تغرقه!<br>
+            دلوقتي الشمس الذهبية بتنوّر المعبد من جديد ☀
+          </p>
+          <div class="modal-actions">
+            <button class="action-btn" onclick="startGame()">العب تاني</button>
+            <button class="action-btn secondary" onclick="switchView('sim')">شوف قصة النقل</button>
+          </div>
+        `;
+      } else {
+        AudioEngine.playWaveSplash(true);
+        modal.innerHTML = `
+          <h2>🌊 المياه وصلت للمعبد!</h2>
+          <p>
+            أنقذت <strong>${placedIds.size} قطع</strong> جميلة!<br>
+            يلا نجرّب مرة تانية بسرعة عشان ننقذ كل القطع قبل المياه.
+          </p>
+          <div class="modal-actions">
+            <button class="action-btn" onclick="startGame()">حاول تاني</button>
+            <button class="action-btn secondary" onclick="switchView('sim')">شوف قصة النقل</button>
+          </div>
+        `;
+      }
+      setTimeout(() => document.getElementById('overlay').classList.remove('hidden'), won ? 950 : 250);
+    }
+
+    function switchView(name) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById(`view-${name}`).classList.add('active');
+      document.querySelectorAll('.tab-btn').forEach((b, i) => {
+        b.classList.toggle('active', (name === 'game' && i === 0) || (name === 'sim' && i === 1));
+      });
+
+      if (name === 'sim') {
+        clearInterval(gameLoop);
+        isRunning = false;
+        AudioEngine.stopWaterLoop();
+      } else if (name === 'game') {
+        const overlayHidden = document.getElementById('overlay').classList.contains('hidden');
+        const coverHidden = document.getElementById('cover-screen').classList.contains('hidden');
+        if (coverHidden && overlayHidden && !isRunning && placedIds.size < PIECES.length && waterLevel < 100) {
+          startWaterTimer();
+        }
+      }
+    }
+
+    function updateSimulator(val, withSound = false) {
+      const p = Number(val);
+      const t = p / 100;
+
+      const templeX = 150 + t * 515;
+      const templeY = 162 - t * 102;
+      const templeBottom = templeY + 84;
+      const waterY = 260 - t * 68;
+      const meters = Math.round(t * 65);
+
+      document.getElementById('sim-temple').setAttribute('transform', `translate(${templeX}, ${templeY})`);
+      document.getElementById('sim-water-group').setAttribute('transform', `translate(0, ${waterY})`);
+      document.getElementById('sim-height').textContent = `+${meters} متر`;
+      document.getElementById('sim-ghost').setAttribute('opacity', p > 12 ? '1' : '0');
+      document.getElementById('sim-crane').setAttribute('opacity', (p >= 15 && p <= 88) ? '1' : '0');
+
+      const ruler = document.getElementById('sim-ruler');
+      ruler.setAttribute('opacity', p > 8 ? '1' : '0');
+      document.getElementById('ruler-line').setAttribute('y2', templeBottom);
+      document.getElementById('ruler-top-dot').setAttribute('cy', templeBottom);
+      const rulerLabel = document.getElementById('ruler-label');
+      rulerLabel.setAttribute('y', (246 + templeBottom) / 2 + 5);
+      rulerLabel.textContent = `+${meters}م`;
+
+      document.getElementById('sim-sunbeam').setAttribute('opacity', p >= 94 ? '1' : '0');
+
+      const yearEl = document.getElementById('sim-year');
+      const stageEl = document.getElementById('sim-stage-text');
+
+      if (p < 25) {
+        yearEl.textContent = 'عام 1964';
+        stageEl.textContent = 'المعبد في مكانه القديم قبل ارتفاع مياه البحيرة';
+      } else if (p < 60) {
+        yearEl.textContent = 'عام 1965 – 1966';
+        stageEl.textContent = 'نقل قطع المعبد الضخمة بالأوناش بعيداً عن المياه';
+      } else if (p < 94) {
+        yearEl.textContent = 'عام 1967';
+        stageEl.textContent = 'إعادة تركيب المعبد بدقة فوق الجبل المرتفع';
+      } else {
+        yearEl.textContent = 'عام 1968 — تم الإنقاذ!';
+        stageEl.textContent = 'المعبد بأمان فوق الجبل والشمس تنوّر بوابته من جديد';
+      }
+
+      if (withSound) {
+        AudioEngine.playSimulatorMotion(p);
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const cover = document.getElementById('cover-screen');
+      if (!cover.classList.contains('hidden')) {
+        if (e.key === 'Enter' || e.key === ' ') enterExperience();
+        return;
+      }
+      if (!isRunning) return;
+      const num = parseInt(e.key, 10);
+      if (num >= 1 && num <= trayOrder.length) {
+        selectBlock(trayOrder[num - 1].id);
+      }
+    });
+
+    renderBoard();
+    updateSimulator(0, false);
+  </script>
+</body>
+</html>
